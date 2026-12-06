@@ -265,6 +265,30 @@ nc -zv 192.168.18.220 25565          # on the VM
 nc -zv mc.alexandremathieu.com 41337 # from anywhere
 ```
 
+## 11. SSH over the tailnet only, and automatic OS updates
+
+Public SSH is closed: `ufw` allows port 22 only on `tailscale0`, and the OCI security
+list has no SSH rule. Connect through the tailnet (the `ssh ubuntu@$(tofu output -raw
+public_ip)` commands above stop working once this is applied; use the VM's tailnet IP or
+MagicDNS name instead). If the tailnet is down, use the OCI console's console connection.
+
+On an existing VM (`user_data` is in `ignore_changes`), apply in this order so you never
+lock yourself out:
+
+```bash
+ssh ubuntu@$(tofu output -raw public_ip)
+sudo ufw allow in on tailscale0 to any port 22 proto tcp
+sudo ufw delete allow OpenSSH
+sudo apt-get install -y unattended-upgrades
+printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' | sudo tee /etc/apt/apt.conf.d/20auto-upgrades
+printf 'Unattended-Upgrade::Automatic-Reboot "true";\nUnattended-Upgrade::Automatic-Reboot-Time "04:00";\n' | sudo tee /etc/apt/apt.conf.d/52unattended-upgrades-local
+```
+
+Then, from a machine on the tailnet, confirm `ssh ubuntu@<vm-tailnet-ip>` works **before**
+running `tofu apply` (which deletes the public SSH rule). Security updates only; the
+Tailscale apt repo isn't in the default allowed origins, so `tailscale` still needs a manual
+`apt upgrade`. The 04:00 reboot briefly drops Headscale and the Minecraft relay.
+
 ## Notes
 
 - **Oracle's stock image pre-blocks non-SSH ports**: the base Ubuntu image ships
