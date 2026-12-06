@@ -34,14 +34,9 @@ resource "oci_core_security_list" "headscale" {
     destination = "0.0.0.0/0"
   }
 
-  ingress_security_rules {
-    protocol = "6" # TCP
-    source   = "0.0.0.0/0"
-    tcp_options {
-      min = 22
-      max = 22
-    }
-  }
+  # No SSH rule on purpose: SSH is reachable over the tailnet only (ufw allows 22 on
+  # tailscale0), and that traffic arrives decrypted via the WireGuard port below, so it
+  # never needs a rule here. Fallback if the tailnet is down: OCI console connection.
 
   ingress_security_rules {
     protocol = "6" # TCP -- Let's Encrypt HTTP-01 challenge
