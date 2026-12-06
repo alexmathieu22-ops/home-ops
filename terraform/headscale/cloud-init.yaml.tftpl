@@ -5,6 +5,7 @@ packages:
   - curl
   - socat
   - ufw
+  - unattended-upgrades
 
 runcmd:
   # --- Headscale ---
@@ -84,6 +85,19 @@ runcmd:
   - ufw allow 41641/udp
   - ufw allow ${minecraft_port}/tcp
   - ufw --force enable
+
+  # --- Automatic security updates. Reboot at 04:00 so kernel fixes actually apply; that
+  # briefly drops Headscale and the Minecraft relay. ---
+  - |
+    cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+    APT::Periodic::Update-Package-Lists "1";
+    APT::Periodic::Unattended-Upgrade "1";
+    EOF
+  - |
+    cat > /etc/apt/apt.conf.d/52unattended-upgrades-local <<'EOF'
+    Unattended-Upgrade::Automatic-Reboot "true";
+    Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+    EOF
 
   # --- Start service ---
   - systemctl enable --now headscale
