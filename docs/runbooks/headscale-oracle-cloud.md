@@ -93,7 +93,7 @@ Cloud-init takes a minute or two after the VM boots to install Headscale, write 
 and start the service — `tofu apply` returns before that finishes. Confirm it's done:
 
 ```bash
-ssh ubuntu@$(tofu output -raw public_ip) 'systemctl is-active headscale'
+curl -sf https://headscale.alexandremathieu.com/health
 ```
 
 Headscale requests and renews its own Let's Encrypt cert automatically (built-in ACME,
@@ -117,10 +117,12 @@ name the exact missing field.
 
 Cloud-init already ran `headscale users create home-ops` on first boot. SSH in and mint
 the key -- newer Headscale CLI versions want the user's numeric ID, not the username, for
-`--user` (check it with `headscale users list` if it's not `1`):
+`--user` (check it with `headscale users list` if it's not `1`). Public SSH is closed (see
+section 11), so on a fresh VM no device is on the tailnet yet: follow "Fresh VM" in section
+11 first. `<vm-tailnet-ip>` is the VM's address from `tailscale ip -4` on the VM.
 
 ```bash
-ssh ubuntu@$(tofu output -raw public_ip)
+ssh ubuntu@<vm-tailnet-ip>
 sudo headscale preauthkeys create --user 1 --reusable --expiration 8760h
 ```
 
@@ -203,7 +205,7 @@ Optional. The Oracle VM also runs a Tailscale *client* (separate from the Headsc
 (cloud-init only runs once, on first boot), it's set up the same way manually:
 
 ```bash
-ssh ubuntu@$(tofu output -raw public_ip)
+ssh ubuntu@<vm-tailnet-ip>
 sudo tailscale up --login-server=https://headscale.alexandremathieu.com \
   --authkey="$(sudo headscale preauthkeys create --user 1 --reusable --expiration 8760h)" \
   --advertise-exit-node --reset
@@ -243,7 +245,7 @@ relay itself on a fresh VM. On an existing VM (cloud-init only runs on first boo
 `user_data` is in `ignore_changes`), do it by hand:
 
 ```bash
-ssh ubuntu@$(tofu output -raw public_ip)
+ssh ubuntu@<vm-tailnet-ip>
 sudo apt-get install -y socat
 sudo ufw allow 41337/tcp
 sudo tailscale set --accept-routes   # reach 192.168.18.0/24 via the subnet router
@@ -268,9 +270,15 @@ nc -zv mc.alexandremathieu.com 41337 # from anywhere
 ## 11. SSH over the tailnet only, and automatic OS updates
 
 Public SSH is closed: `ufw` allows port 22 only on `tailscale0`, and the OCI security
-list has no SSH rule. Connect through the tailnet (the `ssh ubuntu@$(tofu output -raw
-public_ip)` commands above stop working once this is applied; use the VM's tailnet IP or
-MagicDNS name instead). If the tailnet is down, use the OCI console's console connection.
+list has no SSH rule. Connect through the tailnet with `ssh ubuntu@<vm-tailnet-ip>` (get
+the address with `tailscale ip -4` on the VM, or `headscale nodes list`). If the tailnet
+is down, use the OCI console's console connection.
+
+**Fresh VM** (first build, or `tofu apply -replace`): cloud-init joins the VM to its own new
+Headscale, but no other device is enrolled yet and public SSH is closed, so there is no way
+in to mint the first pre-auth key. Before building, temporarily put `ufw allow OpenSSH`
+back in `cloud-init.yaml.tftpl` and an SSH (tcp/22) ingress rule back in `network.tf`;
+build, enroll your laptop (section 4 onward), then revert both and apply the steps below.
 
 On an existing VM (`user_data` is in `ignore_changes`), apply in this order so you never
 lock yourself out:
